@@ -28,6 +28,7 @@
 ## Frontend
 
 - Added a React Router foundation with landing, organizer, event, invitation, and participant routes; API client and typed endpoint wrappers; and shared layout/status/loading/error components.
+- Organizer screens now support stub ID login, event listing and creation, lifecycle actions, invitations, participant and restriction management, recovery review, and audit history. Production frontend build passes.
 
 ## Notes
 
