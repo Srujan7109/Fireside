@@ -14,6 +14,7 @@
 - Minimum-change recovery now rebuilds valid assignments after withdrawals and reports kept, changed, and locked givers.
 - Recovery service now handles participant withdrawals, organizer proposal review, atomic approval, and withdrawn assignment access.
 - API plumbing now provides auth dependencies, service providers, structured exception responses, and CORS configuration.
+- Organizer event routes now expose explicit response schemas, organizer authorization, invite tokens only at creation, and allowlisted participant/audit views.
 
 ## Next
 
