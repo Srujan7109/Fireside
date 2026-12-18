@@ -1,15 +1,25 @@
 # Progress
 
-## Current phase: S0 Setup
+## Current phase: S3 Event lifecycle and registration services
 
 ## Done
 
-- (nothing yet)
+- Backend skeleton runs with FastAPI health endpoint, environment settings, and a passing API test.
+- Domain enums, dataclasses, and event state machine are implemented with transition tests.
+- Pure Python engine foundations now validate inputs, expand restrictions, build eligibility sets, and independently verify assignments.
+- Randomized augmenting-path matching, infeasibility explanations, and the assignment generation API are implemented with engine tests.
+- Repository interface and in-memory storage now support version checks, participant lookups, restrictions, assignments, and audit entries.
+- Event lifecycle, participant registration, and restriction services are implemented with service tests.
+- Draw generation, idempotency, reveal, and participant assignment retrieval are implemented in the draw service.
+- Minimum-change recovery now rebuilds valid assignments after withdrawals and reports kept, changed, and locked givers.
+- Recovery service now handles participant withdrawals, organizer proposal review, atomic approval, and withdrawn assignment access.
 
 ## Next
 
-- S1 Domain models
+- Continue S3 work beyond the local lifecycle and registration services.
 
 ## Notes
 
 -
+
+- Recovery proposal storage supports atomic versioned commits and preserves prior assignment versions.
