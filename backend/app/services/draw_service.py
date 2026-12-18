@@ -78,6 +78,8 @@ class DrawService:
         participant = self.repo.find_participant_by_token_hash(token_hash)
         if participant is None:
             raise NotFoundError("Participant not found.")
+        if participant.status == ParticipantStatus.WITHDRAWN:
+            raise ForbiddenError("Withdrawn participants cannot view assignments.")
         event = self.repo.get_event(participant.event_id)
         if event is None:
             raise NotFoundError("Event not found.")
