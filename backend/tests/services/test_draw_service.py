@@ -8,6 +8,14 @@ from app.core.errors import ConflictError, ForbiddenError, ValidationError
 from app.domain.enums import EventState, ParticipantStatus, RestrictionSource
 from app.domain.models import Event, Participant, Restriction
 from app.services.draw_service import DrawService
+from app.notifications.base import EmailSender
+
+
+class Sender(EmailSender):
+    def __init__(self, fail=False): self.messages, self.fail = [], fail
+    def _send(self, message):
+        if self.fail: raise RuntimeError("offline")
+        self.messages.append(message); return True
 
 
 class MemoryRepo:
@@ -134,4 +142,21 @@ def test_revealed_assignment_is_only_givers_own_row():
     assert "recipient" in response
     assert response["recipient"]["full_name"] == repo.participants[
         next(a.recipient_id for a in repo.assignments if a.giver_id == "0")].name
+
+
+def test_reveal_emails_each_registered_person_without_recipient_data():
+    repo, sender = MemoryRepo(people(4)), Sender()
+    service = DrawService(repo, rng_seed=8, sender=sender)
+    service.generate("e", "owner", "key")
+    service.reveal("e", "owner")
+    assert len(sender.messages) == 4
+    assert {message.to for message in sender.messages} == {p.email for p in repo.participants.values()}
+    assert all("recipient" not in message.body_text.lower() and "@example.com" not in message.body_text for message in sender.messages)
+
+
+def test_draw_and_reveal_succeed_when_email_fails():
+    repo = MemoryRepo(people(3))
+    service = DrawService(repo, rng_seed=4, sender=Sender(fail=True))
+    assert service.generate("e", "owner", "key")["count"] == 3
+    service.reveal("e", "owner")
 

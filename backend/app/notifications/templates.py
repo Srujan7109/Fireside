@@ -8,7 +8,7 @@ def invite(name: str, event_name: str, budget: float, currency: str, deadline: s
 
 def reminder(name: str, event_name: str, deadline: str, hours_left: int, invite_url: str) -> EmailMessage:
     return EmailMessage("", f"Reminder: {event_name}",
-        f"Hi {name},\n\nPlease register for {event_name} by {deadline}. There are {hours_left} hours left: {invite_url}")
+        f"Hi {name},\n\nPlease register for {event_name} by {deadline}. There are {hours_left} hours left: {invite_url}\nUse your original invite link to register.")
 
 
 def registration_confirmed(name: str, event_name: str) -> EmailMessage:

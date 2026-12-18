@@ -19,6 +19,7 @@
 - Participant records and in-memory storage now retain courier details and support recipient assignment lookup for privacy-safe incoming status.
 - Event transitions save detached event copies, preventing version conflicts across consecutive state changes and preserving optimistic version checks.
 - Notification layer now provides privacy-conscious plain-text templates, a console sender with an in-memory outbox, and configurable local app URL.
+- Participant, draw, and recovery actions now send best-effort email notifications; reminder windows are tracked per invitee and an X-Job-Secret protected tick endpoint closes due events and sends reminders.
 
 ## Next
 

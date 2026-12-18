@@ -4,12 +4,24 @@ from app.core.errors import DuplicateError, ForbiddenError, NotFoundError
 from app.core.security import generate_invite_token, hash_token, new_id
 from app.domain.enums import EventState, ParticipantStatus
 from app.domain.models import Participant
+from app.core.config import Settings
+from app.notifications.templates import invite as invite_email, registration_confirmed, withdrawal_ack
+
+
+def _send(sender, message, recipient):
+    if sender:
+        try:
+            message = type(message)(recipient, message.subject, message.body_text)
+            sender.send(message)
+        except Exception:
+            pass
 
 
 class ParticipantService:
-    def __init__(self, repo, now=None):
+    def __init__(self, repo, now=None, sender=None):
         self.repo = repo
         self.now = now or (lambda: datetime.now(timezone.utc))
+        self.sender = sender
 
     def _event(self, event_id, organizer_id):
         event = self.repo.get_event(event_id)
@@ -29,6 +41,9 @@ class ParticipantService:
         participant = Participant(new_id("participant"), event_id, name, email,
                                   invite_token_hash=hash_token(token), invite_expires_at=event.registration_deadline)
         self.repo.save_participant(participant)
+        url = Settings().app_base_url.rstrip("/") + "/join?token=" + token
+        _send(self.sender, invite_email(name, event.name, event.budget, event.currency,
+                                       event.registration_deadline.isoformat(), url), email)
         return token
 
     def _participant(self, token):
@@ -52,7 +67,10 @@ class ParticipantService:
 
     def register(self, token, details):
         participant = self._participant(token)
-        return self._apply(participant, details)
+        participant = self._apply(participant, details)
+        event = self.repo.get_event(participant.event_id)
+        _send(self.sender, registration_confirmed(participant.name, event.name), participant.email)
+        return participant
 
     def update_registration(self, token, details):
         participant = self._participant(token)
@@ -64,4 +82,6 @@ class ParticipantService:
         participant = self._participant(token)
         participant.status = ParticipantStatus.WITHDRAWN
         self.repo.save_participant(participant)
+        event = self.repo.get_event(participant.event_id)
+        _send(self.sender, withdrawal_ack(participant.name, event.name), participant.email)
         return participant

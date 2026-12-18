@@ -6,6 +6,11 @@ from app.core.errors import DuplicateError, ForbiddenError
 from app.domain.enums import EventState
 from app.domain.models import Event
 from app.services.participant_service import ParticipantService
+from app.notifications.base import EmailSender
+
+
+class FailingSender(EmailSender):
+    def _send(self, message): raise RuntimeError("offline")
 
 
 class Repo:
@@ -37,3 +42,10 @@ def test_edit_after_close_rejected():
     token = service.invite("e", "o", "A", "a@example.com")
     repo.event.state = EventState.REGISTRATION_CLOSED
     with pytest.raises(ForbiddenError): service.update_registration(token, {"phone": "1"})
+
+
+def test_registration_succeeds_when_email_fails():
+    _, repo, service, _ = setup()
+    service.sender = FailingSender()
+    token = service.invite("e", "o", "A", "a@example.com")
+    assert service.register(token, {"full_name": "A"}).status.value == "REGISTERED"

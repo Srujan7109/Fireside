@@ -6,13 +6,24 @@ from app.core.security import new_id
 from app.domain.enums import EventState, GiftStatus, ParticipantStatus, ProposalStatus
 from app.domain.models import Assignment, AuditEntry, RecoveryProposal
 from app.engine.recovery import propose_recovery
+from app.core.config import Settings
+from app.notifications.templates import recovery_update
+
+
+def _send(sender, message, recipient):
+    if sender:
+        try:
+            sender.send(type(message)(recipient, message.subject, message.body_text))
+        except Exception:
+            pass
 
 
 class RecoveryService:
-    def __init__(self, repo, clock=None, seed=None):
+    def __init__(self, repo, clock=None, seed=None, sender=None):
         self.repo = repo
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.seed = seed
+        self.sender = sender
 
     def _event(self, event_id, organizer_id):
         event = self.repo.get_event(event_id)
@@ -101,9 +112,17 @@ class RecoveryService:
                                       new_version, audit)
         except ConflictError:
             raise
-        return {"status": "recovered", "version": new_version,
+        result = {"status": "recovered", "version": new_version,
                 "affected_givers_count": len(proposal.changed_givers),
                 "_notify_givers": list(proposal.changed_givers)}
+        app_url = Settings().app_base_url
+        for participant_id in result["_notify_givers"]:
+            get_participant = getattr(self.repo, "get_participant", None)
+            participant = get_participant(participant_id) if get_participant else next(
+                (p for p in self.repo.list_participants(event_id) if p.id == participant_id), None)
+            if participant:
+                _send(self.sender, recovery_update(participant.name, event.name, app_url), participant.email)
+        return result
 
     def reject(self, event_id, organizer_id, proposal_id):
         self._event(event_id, organizer_id)

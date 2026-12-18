@@ -7,13 +7,24 @@ from app.domain.enums import EventState, ParticipantStatus
 from app.domain.models import Assignment, AuditEntry
 from app.domain.state_machine import transition
 from app.engine.api import generate_assignments
+from app.core.config import Settings
+from app.notifications.templates import assignments_ready
+
+
+def _send(sender, message, recipient):
+    if sender:
+        try:
+            sender.send(type(message)(recipient, message.subject, message.body_text))
+        except Exception:
+            pass
 
 
 class DrawService:
-    def __init__(self, repo, clock=None, rng_seed=None):
+    def __init__(self, repo, clock=None, rng_seed=None, sender=None):
         self.repo = repo
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.rng_seed = rng_seed
+        self.sender = sender
 
     def _event(self, event_id, organizer_id):
         event = self.repo.get_event(event_id)
@@ -71,6 +82,10 @@ class DrawService:
         self.repo.save_event(event, expected_version=expected_version)
         self.repo.add_audit(AuditEntry(new_id("audit"), event_id, "ASSIGNMENTS_REVEALED",
                                        self.clock(), organizer_id, "Assignments revealed."))
+        app_url = Settings().app_base_url
+        for participant in self.repo.list_participants(event_id):
+            if participant.status == ParticipantStatus.REGISTERED:
+                _send(self.sender, assignments_ready(participant.name, event.name, app_url), participant.email)
         return event
 
     def get_my_assignment(self, token):

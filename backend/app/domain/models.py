@@ -37,6 +37,7 @@ class Participant:
     tracking_number: str | None = None
     tracking_url: str | None = None
     expected_delivery: datetime | None = None
+    reminders_sent: list[int] = field(default_factory=list)
 
 
 @dataclass

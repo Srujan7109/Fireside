@@ -9,6 +9,7 @@ from app.services.event_service import EventService
 from app.services.participant_service import ParticipantService
 from app.services.recovery_service import RecoveryService
 from app.services.restriction_service import RestrictionService
+from app.notifications.factory import get_email_sender
 
 
 def get_repo():
@@ -42,7 +43,7 @@ def get_event_service():
 
 
 def get_participant_service():
-    return ParticipantService(get_repo(), now=get_clock())
+    return ParticipantService(get_repo(), now=get_clock(), sender=get_email_sender())
 
 
 def get_restriction_service():
@@ -50,8 +51,8 @@ def get_restriction_service():
 
 
 def get_draw_service():
-    return DrawService(get_repo(), clock=get_clock())
+    return DrawService(get_repo(), clock=get_clock(), sender=get_email_sender())
 
 
 def get_recovery_service():
-    return RecoveryService(get_repo(), clock=get_clock())
+    return RecoveryService(get_repo(), clock=get_clock(), sender=get_email_sender())
