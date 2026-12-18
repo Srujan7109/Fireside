@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from copy import deepcopy
 
 from app.core.errors import ForbiddenError, NotFoundError, ValidationError
 from app.core.security import new_id
@@ -25,10 +26,12 @@ class EventService:
         self.repo.add_audit(AuditEntry(new_id("audit"), event.id, action, self.now(), actor, detail))
 
     def _change(self, event, target, actor=None):
+        event = deepcopy(event)
         expected = event.version
         transition(event, target)
-        self.repo.save_event(event, expected_version=expected)
+        event = self.repo.save_event(event, expected_version=expected)
         self._audit(event, target.value, actor)
+        return event
 
     def create_event(self, organizer_id, name, budget, registration_deadline, dispatch_deadline, exchange_date):
         now = self.now()
@@ -44,12 +47,12 @@ class EventService:
 
     def open_registration(self, event_id, organizer_id):
         event = self._event(event_id, organizer_id)
-        self._change(event, EventState.REGISTRATION_OPEN, organizer_id)
+        event = self._change(event, EventState.REGISTRATION_OPEN, organizer_id)
         return event
 
     def close_registration(self, event_id, organizer_id):
         event = self._event(event_id, organizer_id)
-        self._change(event, EventState.REGISTRATION_CLOSED, organizer_id)
+        event = self._change(event, EventState.REGISTRATION_CLOSED, organizer_id)
         return event
 
     def close_due_events(self):
@@ -57,24 +60,24 @@ class EventService:
         count = 0
         for event in events:
             if event.registration_deadline <= self.now():
-                self._change(event, EventState.REGISTRATION_CLOSED)
+                event = self._change(event, EventState.REGISTRATION_CLOSED)
                 count += 1
         return count
 
     def run_validation(self, event_id, organizer_id):
         event = self._event(event_id, organizer_id)
-        self._change(event, EventState.VALIDATION, organizer_id)
+        event = self._change(event, EventState.VALIDATION, organizer_id)
         participants = [p for p in self.repo.list_participants(event_id) if p.status == ParticipantStatus.REGISTERED]
         restrictions = self.repo.list_restrictions(event_id)
         errors = validate_input((p.id for p in participants),
                                 ((r.giver_id, r.recipient_id) for r in restrictions))
         if not errors:
-            self._change(event, EventState.READY_FOR_DRAW, organizer_id)
+            event = self._change(event, EventState.READY_FOR_DRAW, organizer_id)
         return errors
 
     def cancel_event(self, event_id, organizer_id):
         event = self._event(event_id, organizer_id)
-        self._change(event, EventState.CANCELLED, organizer_id)
+        event = self._change(event, EventState.CANCELLED, organizer_id)
         return event
 
     def get_registration_summary(self, event_id, organizer_id):

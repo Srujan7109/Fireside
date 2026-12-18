@@ -9,7 +9,7 @@ def test_invite_token_in_query_string_is_ignored() -> None:
 
 
 def test_participant_routes_are_registered() -> None:
-    paths = {route.path for route in app.routes}
+    paths = app.openapi()["paths"]
     assert "/api/me" in paths
     assert "/api/me/register" in paths
     assert "/api/me/registration" in paths

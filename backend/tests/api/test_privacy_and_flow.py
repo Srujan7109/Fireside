@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -106,7 +106,11 @@ def test_draw_requests_race_has_single_winner(api):
     for i in range(3):
         token = invite(c, eid, i)
         assert c.post("/api/me/register", headers=tok(token), json={"name": f"Guest {i}", "address": "Somewhere", "wishlist": "Anything"}).status_code == 200
-    c.post(f"/api/events/{eid}/close", headers=org())
+    closed = c.post(f"/api/events/{eid}/close", headers=org())
+    assert closed.status_code == 200, closed.text
+    validated = c.post(f"/api/events/{eid}/validate", headers=org())
+    assert validated.status_code == 200, validated.text
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda key: c.post(f"/api/events/{eid}/draw", headers={**org(), "Idempotency-Key": key}), ["race-a", "race-b"]))
     assert sum(r.status_code == 200 for r in results) == 1, [(r.status_code, r.text) for r in results]
+    assert all(r.status_code == 200 or r.status_code in (409, 422) for r in results)
