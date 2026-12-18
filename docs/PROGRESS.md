@@ -17,6 +17,7 @@
 - Organizer event routes now expose explicit response schemas, organizer authorization, invite tokens only at creation, and allowlisted participant/audit views.
 - Participant routes now support token-authenticated profile, registration, self-restrictions, candidate lookup, withdrawal, assignment access, and gift delivery status/confirmation.
 - Participant records and in-memory storage now retain courier details and support recipient assignment lookup for privacy-safe incoming status.
+- API-level privacy, authorization-boundary, event-token scoping, and concurrent-draw tests are in progress in `backend/tests/api/test_privacy_and_flow.py`.
 
 ## Next
 

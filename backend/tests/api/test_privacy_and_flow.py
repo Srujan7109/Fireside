@@ -1,0 +1,112 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from copy import deepcopy
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api import deps
+from app.engine.verifier import verify_assignments
+from app.main import app
+from app.repositories.memory import InMemoryRepository
+
+
+@pytest.fixture
+def api():
+    memory = InMemoryRepository()
+
+    class SnapshotRepository:
+        def __getattr__(self, name):
+            return getattr(memory, name)
+
+        def get_event(self, event_id):
+            return deepcopy(memory.get_event(event_id))
+
+    repo = SnapshotRepository()
+    app.dependency_overrides[deps.get_repo] = lambda: repo
+    app.dependency_overrides[deps.get_event_service] = lambda: deps.EventService(repo)
+    app.dependency_overrides[deps.get_participant_service] = lambda: deps.ParticipantService(repo)
+    app.dependency_overrides[deps.get_restriction_service] = lambda: deps.RestrictionService(repo)
+    app.dependency_overrides[deps.get_draw_service] = lambda: deps.DrawService(repo)
+    app.dependency_overrides[deps.get_recovery_service] = lambda: deps.RecoveryService(repo)
+    with TestClient(app) as client:
+        yield client
+    app.dependency_overrides.clear()
+
+
+def org(owner="organizer-1"):
+    return {"X-Organizer-Id": owner}
+
+
+def new_event(c, suffix="one"):
+    now = datetime.now(timezone.utc)
+    response = c.post("/api/events", headers=org(), json={
+        "name": f"Exchange {suffix}", "budget": 25,
+        "registration_deadline": (now + timedelta(days=1)).isoformat(),
+        "dispatch_deadline": (now + timedelta(days=2)).isoformat(),
+        "exchange_date": (now + timedelta(days=3)).isoformat(),
+    })
+    assert response.status_code == 200, response.text
+    return response.json()["id"]
+
+
+def invite(c, event_id, i):
+    r = c.post(f"/api/events/{event_id}/invite", headers=org(), json={"name": f"Guest {i}", "email": f"g{i}@example.test"})
+    assert r.status_code == 200, r.text
+    return r.json()["invite_token"]
+
+
+def tok(token):
+    return {"X-Invite-Token": token}
+
+
+def test_organizer_response_allowlist_and_auth_boundaries(api):
+    c = api
+    eid = new_event(c)
+    assert c.post(f"/api/events/{eid}/open", headers=org()).status_code == 200
+    tokens = [invite(c, eid, i) for i in range(6)]
+    payloads = [("/api/me/register", {"name": f"Guest {i}", "address": f"Address {i}", "wishlist": f"Wishlist {i}"}) for i in range(6)]
+    for i, token in enumerate(tokens):
+        assert c.post("/api/me/register", headers=tok(token), json=payloads[i][1]).status_code == 200
+    # Every organizer operation's successful JSON is checked for sensitive values.
+    requests = [
+        ("GET", f"/api/events/{eid}", None), ("GET", "/api/events", None),
+        ("GET", f"/api/events/{eid}/summary", None), ("GET", f"/api/events/{eid}/participants", None),
+        ("GET", f"/api/events/{eid}/restrictions", None), ("GET", f"/api/events/{eid}/audit", None),
+        ("GET", f"/api/events/{eid}/recovery", None),
+    ]
+    secrets = [f"Address {i}" for i in range(6)] + [f"Wishlist {i}" for i in range(6)]
+    for method, path, body in requests:
+        response = c.request(method, path, headers=org(), json=body)
+        if response.status_code == 200:
+            for secret in secrets:
+                assert secret not in response.text
+            assert "recipient" not in response.text.lower()
+    participant_path = "/api/me/assignment"
+    assert c.get(participant_path, headers={**tok(tokens[0]), **org()}).status_code in (401, 403)
+    assert c.get(f"/api/events/{eid}", headers=tok(tokens[0])).status_code in (401, 403)
+    assert c.get("/api/me/assignment", headers=org()).status_code in (401, 403)
+
+
+def test_invite_token_is_scoped_to_its_event(api):
+    c = api
+    first, second = new_event(c, "first"), new_event(c, "second")
+    assert c.post(f"/api/events/{first}/open", headers=org()).status_code == 200
+    assert c.post(f"/api/events/{second}/open", headers=org()).status_code == 200
+    token = invite(c, first, 1)
+    assert c.get("/api/me", headers=tok(token)).status_code == 200
+    # Participant APIs are token scoped and offer no event id parameter.
+    assert c.get(f"/api/events/{second}/participants", headers=tok(token)).status_code in (401, 403)
+
+
+def test_draw_requests_race_has_single_winner(api):
+    c = api
+    eid = new_event(c)
+    c.post(f"/api/events/{eid}/open", headers=org())
+    for i in range(3):
+        token = invite(c, eid, i)
+        assert c.post("/api/me/register", headers=tok(token), json={"name": f"Guest {i}", "address": "Somewhere", "wishlist": "Anything"}).status_code == 200
+    c.post(f"/api/events/{eid}/close", headers=org())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda key: c.post(f"/api/events/{eid}/draw", headers={**org(), "Idempotency-Key": key}), ["race-a", "race-b"]))
+    assert sum(r.status_code == 200 for r in results) == 1, [(r.status_code, r.text) for r in results]
