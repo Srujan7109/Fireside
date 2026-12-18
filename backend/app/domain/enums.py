@@ -27,6 +27,13 @@ class GiftStatus(str, Enum):
     DELIVERED = "DELIVERED"
 
 
+class ProposalStatus(str, Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    SUPERSEDED = "SUPERSEDED"
+
+
 class RestrictionSource(str, Enum):
     ORGANIZER = "ORGANIZER"
     PARTICIPANT = "PARTICIPANT"

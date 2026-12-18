@@ -1,8 +1,8 @@
 from threading import Lock
 
 from app.core.errors import ConflictError, DuplicateError
-from app.domain.enums import EventState
-from app.domain.models import Assignment, AuditEntry, Event, Participant, Restriction
+from app.domain.enums import EventState, ProposalStatus
+from app.domain.models import Assignment, AuditEntry, Event, Participant, RecoveryProposal, Restriction
 from app.repositories.base import Repository
 
 
@@ -11,7 +11,8 @@ class InMemoryRepository(Repository):
         self._events: dict[str, Event] = {}
         self._participants: dict[str, Participant] = {}
         self._restrictions: dict[str, list[Restriction]] = {}
-        self._assignments: dict[tuple[str, str], Assignment] = {}
+        self._assignments: dict[tuple[str, str, int], Assignment] = {}
+        self._proposals: dict[str, RecoveryProposal] = {}
         self._audit: dict[str, list[AuditEntry]] = {}
         self._lock = Lock()
 
@@ -75,20 +76,64 @@ class InMemoryRepository(Repository):
             current = self._events.get(event.id)
             if current is None or current.version != expected_version:
                 raise ConflictError("Event version mismatch")
-            keys = [(a.event_id, a.giver_id) for a in assignments]
+            keys = [(a.event_id, a.giver_id, a.version) for a in assignments]
             if len(set(keys)) != len(keys) or any(key in self._assignments for key in keys):
                 raise DuplicateError("Assignment already exists")
             event.version = expected_version + 1
             self._events[event.id] = event
             for assignment in assignments:
-                self._assignments[(assignment.event_id, assignment.giver_id)] = assignment
+                self._assignments[(assignment.event_id, assignment.giver_id, assignment.version)] = assignment
+            self._audit.setdefault(audit_entry.event_id, []).append(audit_entry)
+
+    def save_proposal(self, proposal: RecoveryProposal) -> RecoveryProposal:
+        with self._lock:
+            if proposal.proposal_id in self._proposals:
+                raise DuplicateError("Proposal already exists")
+            if proposal.status == ProposalStatus.PENDING and self.get_pending_proposal(proposal.event_id):
+                raise ConflictError("A pending proposal already exists")
+            self._proposals[proposal.proposal_id] = proposal
+            return proposal
+
+    def get_proposal(self, proposal_id: str) -> RecoveryProposal | None:
+        return self._proposals.get(proposal_id)
+
+    def get_pending_proposal(self, event_id: str) -> RecoveryProposal | None:
+        return next((p for p in self._proposals.values()
+                     if p.event_id == event_id and p.status == ProposalStatus.PENDING), None)
+
+    def latest_assignment_version(self, event_id: str) -> int:
+        return max((a.version for a in self._assignments.values() if a.event_id == event_id), default=0)
+
+    def commit_recovery(
+        self, event: Event, expected_version: int, proposal: RecoveryProposal,
+        new_assignments: list[Assignment], new_version: int, audit_entry: AuditEntry,
+    ) -> None:
+        with self._lock:
+            current = self._events.get(event.id)
+            stored_proposal = self._proposals.get(proposal.proposal_id)
+            if current is None or current.version != expected_version:
+                raise ConflictError("Event version mismatch")
+            if stored_proposal is None or stored_proposal.status != ProposalStatus.PENDING:
+                raise ConflictError("Proposal is not pending")
+            keys = [(a.event_id, a.giver_id, new_version) for a in new_assignments]
+            if len(set(keys)) != len(keys) or any(key in self._assignments for key in keys):
+                raise DuplicateError("Assignment already exists")
+            event.version = expected_version + 1
+            self._events[event.id] = event
+            for assignment in new_assignments:
+                assignment.version = new_version
+                self._assignments[(assignment.event_id, assignment.giver_id, new_version)] = assignment
+            stored_proposal.status = ProposalStatus.APPROVED
             self._audit.setdefault(audit_entry.event_id, []).append(audit_entry)
 
     def get_assignment_for_giver(self, event_id: str, giver_id: str) -> Assignment | None:
-        return self._assignments.get((event_id, giver_id))
+        latest = self.latest_assignment_version(event_id)
+        return self._assignments.get((event_id, giver_id, latest))
 
     def list_assignments_internal(self, event_id: str) -> list[Assignment]:
-        return [a for (stored_event_id, _), a in self._assignments.items() if stored_event_id == event_id]
+        latest = self.latest_assignment_version(event_id)
+        return [a for (stored_event_id, _, version), a in self._assignments.items()
+                if stored_event_id == event_id and version == latest]
 
     def add_audit(self, audit_entry: AuditEntry) -> None:
         self._audit.setdefault(audit_entry.event_id, []).append(audit_entry)

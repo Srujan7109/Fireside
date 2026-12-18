@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from app.domain.enums import EventState, GiftStatus, ParticipantStatus, RestrictionSource
+from app.domain.enums import EventState, GiftStatus, ParticipantStatus, ProposalStatus, RestrictionSource
 
 
 @dataclass
@@ -61,6 +61,19 @@ class Assignment:
     giver_id: str
     recipient_id: str
     version: int
+
+
+@dataclass
+class RecoveryProposal:
+    proposal_id: str
+    event_id: str
+    based_on_version: int
+    new_assignments: dict
+    changed_givers: list
+    flagged_locked: list
+    withdrawn_ids: list
+    status: ProposalStatus
+    created_at: datetime
 
 
 @dataclass

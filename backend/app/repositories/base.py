@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 
 from app.domain.enums import EventState
-from app.domain.models import Assignment, AuditEntry, Event, Participant, Restriction
+from app.domain.models import Assignment, AuditEntry, Event, Participant, RecoveryProposal, Restriction
 
 
 class Repository(ABC):
@@ -48,6 +48,24 @@ class Repository(ABC):
         expected_version: int,
         assignments: list[Assignment],
         audit_entry: AuditEntry,
+    ) -> None: ...
+
+    @abstractmethod
+    def save_proposal(self, proposal: RecoveryProposal) -> RecoveryProposal: ...
+
+    @abstractmethod
+    def get_proposal(self, proposal_id: str) -> RecoveryProposal | None: ...
+
+    @abstractmethod
+    def get_pending_proposal(self, event_id: str) -> RecoveryProposal | None: ...
+
+    @abstractmethod
+    def latest_assignment_version(self, event_id: str) -> int: ...
+
+    @abstractmethod
+    def commit_recovery(
+        self, event: Event, expected_version: int, proposal: RecoveryProposal,
+        new_assignments: list[Assignment], new_version: int, audit_entry: AuditEntry,
     ) -> None: ...
 
     @abstractmethod
