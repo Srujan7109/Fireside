@@ -15,6 +15,8 @@ class Event:
     currency: str = "INR"
     state: EventState = EventState.CREATED
     version: int = 0
+    organizer_id: str = ""
+    draw_key: str | None = None
 
 
 @dataclass
@@ -25,6 +27,8 @@ class Participant:
     email: str
     status: ParticipantStatus = ParticipantStatus.INVITED
     gift_status: GiftStatus = GiftStatus.NOT_STARTED
+    invite_token_hash: str | None = None
+    invite_expires_at: datetime | None = None
 
 
 @dataclass
@@ -65,5 +69,5 @@ class AuditEntry:
     event_id: str
     action: str
     timestamp: datetime
-    actor_id: str | None = None
-    details: dict[str, str] = field(default_factory=dict)
+    actor: str | None = None
+    detail: str = ""

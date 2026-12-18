@@ -16,3 +16,11 @@ class NotFoundError(AppError):
 
 class ForbiddenError(AppError):
     """Raised when an operation is not permitted."""
+
+
+class ConflictError(AppError):
+    """Raised when a stored version does not match the expected version."""
+
+
+class DuplicateError(AppError):
+    """Raised when an item with the same identity already exists."""
