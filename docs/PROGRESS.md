@@ -23,7 +23,11 @@
 
 ## Next
 
-- Continue S3 work beyond the local lifecycle and registration services.
+- Build frontend organizer and participant flows on top of the local API.
+
+## Frontend
+
+- Added a React Router foundation with landing, organizer, event, invitation, and participant routes; API client and typed endpoint wrappers; and shared layout/status/loading/error components.
 
 ## Notes
 
