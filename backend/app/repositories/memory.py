@@ -36,8 +36,6 @@ class InMemoryRepository(Repository):
 
     def save_participant(self, participant: Participant) -> Participant:
         with self._lock:
-            if participant.id in self._participants:
-                raise DuplicateError("Participant already exists")
             self._participants[participant.id] = participant
             return participant
 
@@ -129,6 +127,12 @@ class InMemoryRepository(Repository):
     def get_assignment_for_giver(self, event_id: str, giver_id: str) -> Assignment | None:
         latest = self.latest_assignment_version(event_id)
         return self._assignments.get((event_id, giver_id, latest))
+
+    def get_assignment_for_recipient(self, event_id: str, recipient_id: str) -> Assignment | None:
+        latest = self.latest_assignment_version(event_id)
+        return next((a for (stored_event_id, _, version), a in self._assignments.items()
+                     if stored_event_id == event_id and version == latest
+                     and a.recipient_id == recipient_id), None)
 
     def list_assignments_internal(self, event_id: str) -> list[Assignment]:
         latest = self.latest_assignment_version(event_id)

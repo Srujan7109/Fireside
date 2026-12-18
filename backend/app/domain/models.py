@@ -29,6 +29,14 @@ class Participant:
     gift_status: GiftStatus = GiftStatus.NOT_STARTED
     invite_token_hash: str | None = None
     invite_expires_at: datetime | None = None
+    full_name: str | None = None
+    phone: str | None = None
+    address: "Address | None" = None
+    wishlist: "Wishlist | None" = None
+    courier_name: str | None = None
+    tracking_number: str | None = None
+    tracking_url: str | None = None
+    expected_delivery: datetime | None = None
 
 
 @dataclass

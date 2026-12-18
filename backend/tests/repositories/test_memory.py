@@ -50,3 +50,20 @@ def test_participant_lookup_by_email_and_token_hash() -> None:
     assert repository.find_participant_by_email("another-event", "sam@example.com") is None
     assert repository.find_participant_by_token_hash("hashed") is participant
     assert repository.find_participant_by_token_hash("raw-token") is None
+
+
+def test_participant_updates_and_incoming_assignment_lookup() -> None:
+    repository = InMemoryRepository()
+    giver = Participant("giver", "event-1", "A", "a@example.com")
+    recipient = Participant("recipient", "event-1", "B", "b@example.com")
+    repository.save_participant(giver)
+    repository.save_participant(recipient)
+    giver.courier_name = "Parcel Co"
+    repository.save_participant(giver)
+    event = make_event()
+    repository.save_event(event)
+    repository.commit_draw(event, 1,
+                           [Assignment("event-1", "giver", "recipient", 1)],
+                           AuditEntry("audit", "event-1", "DRAW", datetime.now(timezone.utc)))
+    assert repository.get_participant("giver").courier_name == "Parcel Co"
+    assert repository.get_assignment_for_recipient("event-1", "recipient").giver_id == "giver"

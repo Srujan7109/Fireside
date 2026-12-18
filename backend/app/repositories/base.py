@@ -33,6 +33,9 @@ class Repository(ABC):
     def find_participant_by_token_hash(self, hash: str) -> Participant | None: ...
 
     @abstractmethod
+    def get_assignment_for_recipient(self, event_id: str, recipient_id: str) -> Assignment | None: ...
+
+    @abstractmethod
     def add_restriction(self, event_id: str, restriction: Restriction) -> None: ...
 
     @abstractmethod

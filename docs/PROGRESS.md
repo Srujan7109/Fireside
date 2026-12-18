@@ -15,6 +15,8 @@
 - Recovery service now handles participant withdrawals, organizer proposal review, atomic approval, and withdrawn assignment access.
 - API plumbing now provides auth dependencies, service providers, structured exception responses, and CORS configuration.
 - Organizer event routes now expose explicit response schemas, organizer authorization, invite tokens only at creation, and allowlisted participant/audit views.
+- Participant routes now support token-authenticated profile, registration, self-restrictions, candidate lookup, withdrawal, assignment access, and gift delivery status/confirmation.
+- Participant records and in-memory storage now retain courier details and support recipient assignment lookup for privacy-safe incoming status.
 
 ## Next
 
