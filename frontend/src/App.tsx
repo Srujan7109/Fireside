@@ -3,8 +3,9 @@ import { BrowserRouter, Link, Route, Routes, useNavigate, useParams, useSearchPa
 import { Layout } from './components/Layout'
 import { StatusBadge } from './components/StatusBadge'
 import * as api from './api/organizer'
+import * as participantApi from './api/participant'
 import { ApiError } from './api/client'
-import type { AuditResponse, EventResponse, ParticipantResponse, RestrictionResponse, SummaryResponse } from './api/types'
+import type { AuditResponse, EventResponse, ParticipantResponse, RestrictionResponse, SummaryResponse, ProfileResponse, CandidateResponse } from './api/types'
 import './App.css'
 
 function Landing() { return <><p className="eyebrow">A little magic, thoughtfully organized</p><h1>Secret Santa,<br />sorted.</h1><p className="lead">Bring your people together for a gift exchange that feels effortless.</p><Link className="button" to="/organizer">Create an event <span aria-hidden="true">→</span></Link></> }
@@ -99,6 +100,72 @@ function EventPage() {
 }
 function participantName(participants: ParticipantResponse[], id: string) { return participants.find(p => p.id === id)?.name || 'Participant' }
 function Join() { const [params] = useSearchParams(); const navigate = useNavigate(); useEffect(() => { const token = params.get('token'); if (token) { sessionStorage.setItem('inviteToken', token); navigate('/me', { replace: true }) } else if (sessionStorage.getItem('inviteToken')) navigate('/me', { replace: true }) }, [params, navigate]); return <p>Checking your invitation…</p> }
-function ParticipantHome() { return <><p className="eyebrow">Your exchange</p><h1>Welcome, Santa.</h1><p className="lead">Your participant home will appear here.</p></> }
+type LooseRecord = Record<string, unknown>
+function asRecord(value: unknown): LooseRecord { return value && typeof value === 'object' ? value as LooseRecord : {} }
+function textValue(value: unknown) { return typeof value === 'string' || typeof value === 'number' ? String(value) : '' }
+function ParticipantHome() {
+  const [profile, setProfile] = useState<ProfileResponse | null>(null)
+  const [assignment, setAssignment] = useState<LooseRecord | null>(null)
+  const [incoming, setIncoming] = useState<LooseRecord | null>(null)
+  const [candidates, setCandidates] = useState<CandidateResponse[]>([])
+  const [selected, setSelected] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [revealed, setRevealed] = useState(false)
+  const [notice, setNotice] = useState('')
+  const state = (profile?.event_state || '').toLowerCase()
+  const status = (profile?.status || '').toLowerCase()
+  const canRegister = ['open', 'registration_open'].includes(state) && !['withdrawn', 'cancelled'].includes(status)
+  const reload = useCallback(async () => {
+    setError('')
+    try {
+      const p = await participantApi.getProfile()
+      setProfile(p)
+      const s = (p.event_state || '').toLowerCase()
+      if (['revealed', 'reveal'].includes(s)) {
+        const [a, i] = await Promise.all([participantApi.getAssignment().catch(() => null), participantApi.getIncomingStatus().catch(() => null)])
+        setAssignment(asRecord(a)); setIncoming(asRecord(i))
+      }
+      if (['open', 'registration_open'].includes(s)) setCandidates(await participantApi.getCandidates())
+    } catch (e) { setError(message(e)) } finally { setLoading(false) }
+  }, [])
+  useEffect(() => { void reload() }, [reload])
+  async function act(name: string, run: () => Promise<unknown>, done?: (result: unknown) => void) {
+    setBusy(name); setError(''); setNotice('')
+    try { const result = await run(); done?.(result); setNotice('Saved.'); await reload() }
+    catch (e) { setError(message(e)) } finally { setBusy('') }
+  }
+  async function saveRegistration(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); const data = new FormData(e.currentTarget)
+    const body = Object.fromEntries(['full_name','phone','google_maps_link','address','building','flat','floor','delivery_instructions','wishlist'].map(key => [key, String(data.get(key) || '')]))
+    await act('registration', () => status === 'registered' ? participantApi.updateRegistration(body) : participantApi.registerParticipant(body))
+  }
+  async function addRestriction() { if (selected) await act('restriction', () => participantApi.addParticipantRestriction(selected), () => setSelected('')) }
+  async function withdraw() { if (window.confirm('Withdraw from this Secret Santa event? Your participation will end.')) await act('withdraw', () => participantApi.withdrawParticipant()) }
+  async function saveGift(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault(); const data = new FormData(e.currentTarget); const giftStatus = String(data.get('status'))
+    await act('gift', () => participantApi.updateGiftStatus({ status: giftStatus, courier_name: String(data.get('courier_name') || ''), tracking_number: String(data.get('tracking_number') || ''), tracking_url: String(data.get('tracking_url') || ''), expected_delivery: String(data.get('expected_delivery') || '') }))
+  }
+  if (loading) return <p role="status">Loading your exchange…</p>
+  if (!profile) return <><h1>Your exchange</h1><ErrorText text={error || 'Your invitation could not be loaded.'} /><button className="button" disabled={busy !== ''} onClick={() => { setLoading(true); void reload() }}>Try again</button></>
+  const recipient = textValue(assignment?.recipient_name ?? assignment?.full_name ?? assignment?.name)
+  const wishlist = textValue(assignment?.wishlist)
+  const address = ['address','building','flat','floor','delivery_instructions'].map(k => textValue(assignment?.[k])).filter(Boolean).join(', ')
+  return <><p className="eyebrow">Your exchange</p><h1>{profile.event_name}</h1>
+    <section className="card"><p><strong>Budget</strong> · {profile.budget}</p><p><strong>Registration closes</strong> · {new Date(profile.registration_deadline).toLocaleString()}</p><p><strong>Dispatch by</strong> · {new Date(profile.dispatch_deadline).toLocaleString()}</p><p><strong>Your status</strong> · <StatusBadge status={profile.status} /></p>
+      {state === 'created' && <p>Registration has not opened yet. Your event details will appear here.</p>}
+      {canRegister && <><h2>Your details</h2><form onSubmit={saveRegistration}><label>Full name<input name="full_name" required defaultValue={profile.full_name} /></label><label>Phone<input name="phone" type="tel" required /></label><label>Google Maps link<input name="google_maps_link" type="url" required /></label><label>Address<textarea name="address" required /></label><label>Building<input name="building" /></label><label>Flat<input name="flat" /></label><label>Floor<input name="floor" /></label><label>Delivery instructions<textarea name="delivery_instructions" /></label><label>Wishlist (optional)<textarea name="wishlist" /></label><button className="button" disabled={busy !== ''}>{busy === 'registration' ? 'Saving…' : 'Save registration'}</button></form>
+        <h2>People to avoid</h2><p>Choose someone you should not be assigned to.</p><select aria-label="Choose a person to avoid" value={selected} onChange={e => setSelected(e.target.value)}><option value="">Choose a participant</option>{candidates.map(c => <option key={c.participant_id} value={c.participant_id}>{c.full_name}</option>)}</select> <button className="button" disabled={!selected || busy !== ''} onClick={() => void addRestriction()}>{busy === 'restriction' ? 'Saving…' : 'Add restriction'}</button>
+      </>}
+      {!['created','open','registration_open'].includes(state) && <p>{state === 'closed' || state === 'validated' || state === 'drawn' ? 'Registration is closed. The draw is being prepared.' : state === 'cancelled' ? 'This event has been cancelled.' : 'Your event is underway.'}</p>}
+      {!['withdrawn','cancelled','canceled'].includes(status) && <button disabled={busy !== ''} onClick={() => void withdraw()}>{busy === 'withdraw' ? 'Withdrawing…' : 'Withdraw'}</button>}
+    </section>
+    {state === 'revealed' && <><section className="card"><h2>Your Secret Santa recipient</h2>{!revealed ? <button className="button" onClick={() => setRevealed(true)}>Open your reveal</button> : recipient ? <><p className="lead">You’re giving a gift to <strong>{recipient}</strong>.</p><p><strong>Wishlist:</strong> {wishlist || 'No wishlist shared.'}</p><p><strong>Delivery address:</strong> {address || 'No delivery address provided.'}</p><p><strong>Budget:</strong> {profile.budget}</p><p><strong>Dispatch deadline:</strong> {new Date(profile.dispatch_deadline).toLocaleString()}</p></> : <p>The assignment details are not available yet.</p>}</section>
+      <section className="card"><h2>Gift tracker</h2><form onSubmit={saveGift}><label>Status<select name="status" defaultValue="purchased"><option value="purchased">Purchased</option><option value="packed">Packed</option><option value="dispatched">Dispatched</option></select></label><label>Courier name<input name="courier_name" /></label><label>Tracking number<input name="tracking_number" /></label><label>Tracking URL<input name="tracking_url" type="url" /></label><label>Expected delivery<input name="expected_delivery" type="date" /></label><button className="button" disabled={busy !== ''}>{busy === 'gift' ? 'Updating…' : 'Update gift'}</button></form></section>
+      <section><h2>Your incoming gift</h2><p>Status: {textValue(incoming?.status) || 'Waiting for an update'}</p>{incoming?.received !== true && textValue(incoming?.status).toLowerCase() !== 'received' && <button className="button" disabled={busy !== ''} onClick={() => void act('received', () => participantApi.confirmReceived())}>{busy === 'received' ? 'Confirming…' : 'I received it'}</button>}</section></>}
+    {notice && <p role="status">{notice}</p>}{error && <ErrorText text={error} />}
+  </>
+}
 function App() { return <BrowserRouter><Layout><Routes><Route path="/" element={<Landing />} /><Route path="/organizer" element={<Organizer />} /><Route path="/organizer/events/:id" element={<EventPage />} /><Route path="/join" element={<Join />} /><Route path="/me" element={<ParticipantHome />} /><Route path="*" element={<><h1>Page not found</h1><Link to="/">Back home</Link></>} /></Routes></Layout></BrowserRouter> }
 export default App

@@ -29,6 +29,7 @@
 
 - Added a React Router foundation with landing, organizer, event, invitation, and participant routes; API client and typed endpoint wrappers; and shared layout/status/loading/error components.
 - Organizer screens now support stub ID login, event listing and creation, lifecycle actions, invitations, participant and restriction management, recovery review, and audit history. Production frontend build passes.
+- Participant `/me` now shows event and registration status, editable registration details, self restrictions, withdrawal confirmation, a click-to-reveal assignment, gift tracking, and privacy-safe incoming gift confirmation. Production frontend build passes.
 
 ## Notes
 
