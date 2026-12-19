@@ -1,0 +1,12 @@
+import { json, request } from './client'; import type { Candidate, GiftStatus, Profile } from './types';
+const path = (id: string, tail = '') => `/api/events/${id}/me${tail}`;
+export const getMe = (id: string) => request<Profile>(path(id));
+export const register = (id: string, body: Record<string, unknown>) => request<Record<string, unknown>>(path(id, '/register'), json('POST', body));
+export const updateRegistration = (id: string, body: Record<string, unknown>) => request<Record<string, unknown>>(path(id, '/registration'), json('PUT', body));
+export const addMyRestriction = (id: string, blocked_participant_id: string) => request<{ status: string }>(path(id, '/restrictions'), json('POST', { blocked_participant_id }));
+export const candidates = (id: string) => request<Candidate[]>(path(id, '/candidates'));
+export const withdraw = (id: string) => request<{ status: string }>(path(id, '/withdraw'), json('POST'));
+export const assignment = (id: string) => request<Record<string, unknown>>(path(id, '/assignment'));
+export const giftStatus = (id: string, body: GiftStatus) => request<{ status: string }>(path(id, '/gift-status'), { ...json('PUT', body) });
+export const incomingStatus = (id: string) => request<{ status: string }>(path(id, '/incoming-status'));
+export const confirmReceived = (id: string) => request<{ status: string }>(path(id, '/confirm-received'), json('POST'));
