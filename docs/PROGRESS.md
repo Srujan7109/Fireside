@@ -41,3 +41,5 @@
 -
 
 - Recovery proposal storage supports atomic versioned commits and preserves prior assignment versions.
+
+- Rewrote the local HTTP demo seeder for six OTP-authenticated accounts with avatars, Asha as organizer, a six-seat couch room, completed registrations, and the mutual Asha-Ben restriction; it prints all emails and the event id while leaving registration open. Frontend polish adds route titles, shared control and focus styling, 390px layout refinements, and reduced-motion overrides. Production frontend build passes.
