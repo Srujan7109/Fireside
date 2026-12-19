@@ -34,6 +34,7 @@
 - Organizer screens now support stub ID login, event listing and creation, lifecycle actions, invitations, participant and restriction management, recovery review, and audit history. Production frontend build passes.
 - Participant `/me` now shows event and registration status, editable registration details, self restrictions, withdrawal confirmation, a click-to-reveal assignment, gift tracking, and privacy-safe incoming gift confirmation. Production frontend build passes.
 - Frontend now uses a shared tokenized visual system with responsive form, button, card, badge, alert, table, stats, invite-copy, and page-header primitives; all existing routes retain their behavior. Date, audit, and budget displays use consistent formatting. Production frontend build passes.
+- Event room now renders the themed seat scene with live seat polling, keyboard-accessible seat panels, invite links, registration progress, organizer lifecycle controls, keep-apart strings, and participant profile/delivery forms through the draw. Production frontend build passes.
 
 ## Notes
 

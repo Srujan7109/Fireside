@@ -12,6 +12,7 @@ export const closeEvent = (id: string) => request<ApiState>(`${root}/${id}/close
 export const summary = (id: string) => request<Record<string, number>>(`${root}/${id}/summary`);
 export const participants = (id: string) => request<Participant[]>(`${root}/${id}/participants`);
 export const addRestriction = (id: string, body: Restriction) => request<Restriction>(`${root}/${id}/restrictions`, json('POST', body));
+export const removeRestriction = (id: string, body: Restriction) => request<void>(`${root}/${id}/restrictions`, { ...json('DELETE', body) });
 export const restrictions = (id: string) => request<Restriction[]>(`${root}/${id}/restrictions`);
 export const validateEvent = (id: string) => request<{ valid: boolean; message?: string | null; details: string[] }>(`${root}/${id}/validate`, json('POST'));
 export const drawEvent = (id: string, key: string) => request<{ status: string; assignment_count?: number; version?: number }>(`${root}/${id}/draw`, { ...json('POST'), headers: { 'Idempotency-Key': key } });
