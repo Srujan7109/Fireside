@@ -1,5 +1,4 @@
 from datetime import datetime, timezone
-import hashlib
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -16,15 +15,14 @@ class Repo:
         self.event = Event("e", "party", 20, datetime.now(timezone.utc), datetime.now(timezone.utc),
                            datetime.now(timezone.utc), state=EventState.ASSIGNMENTS_REVEALED,
                            version=3, organizer_id="o")
-        self.people = [Participant(str(i), "e", str(i), str(i), ParticipantStatus.REGISTERED,
-                                   invite_token_hash=hashlib.sha256(str(i).encode()).hexdigest())
+        self.people = [Participant(str(i), "e", str(i), str(i), ParticipantStatus.REGISTERED)
                        for i in range(6)]
         self.assignments = [Assignment("e", str(i), str((i + 1) % 6), 1) for i in range(6)]
         self.proposals, self.audits = {}, []
 
     def get_event(self, event_id): return self.event if event_id == "e" else None
-    def find_participant_by_token_hash(self, value):
-        return next((p for p in self.people if p.invite_token_hash == value), None)
+    def get_participant(self, participant_id):
+        return next((p for p in self.people if p.id == participant_id), None)
     def save_participant(self, participant): return participant
     def list_participants(self, event_id): return self.people
     def list_assignments_internal(self, event_id): return self.assignments
@@ -49,7 +47,7 @@ def service(repo):
 
 
 def withdraw(repo, participant="0"):
-    return service(repo).withdraw_after_draw(participant)
+    return service(repo).withdraw_after_draw("e", participant)
 
 
 def test_withdraw_propose_approve_preserves_valid_assignment_cycle():
@@ -129,4 +127,4 @@ def test_two_threads_approving_same_proposal_only_one_succeeds():
 def test_withdrawn_participant_cannot_fetch_assignment():
     repo = Repo(); withdraw(repo)
     with pytest.raises(ForbiddenError):
-        DrawService(repo).get_my_assignment("0")
+        DrawService(repo).get_my_assignment("e", "0")

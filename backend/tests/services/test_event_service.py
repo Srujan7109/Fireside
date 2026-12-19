@@ -54,9 +54,10 @@ def test_valid_event_reaches_ready_for_draw():
     repo = InMemoryRepository()
     service = EventService(repo, lambda: now)
     event = service.create_event("owner", "Party", 20, now + timedelta(days=1), now + timedelta(days=2), now + timedelta(days=3))
+    repo.save_event(event)
     service.open_registration(event.id, "owner")
-    for participant_id in ("p1", "p2", "p3"):
-        repo.save_participant(Participant(participant_id, event.id, participant_id, f"{participant_id}@example.com", ParticipantStatus.REGISTERED))
+    for seat_index, participant_id in enumerate(("p1", "p2", "p3"), start=1):
+        repo.save_participant(Participant(participant_id, event.id, participant_id, f"{participant_id}@example.com", ParticipantStatus.REGISTERED, seat_index=seat_index))
     service.close_registration(event.id, "owner")
 
     assert service.run_validation(event.id, "owner") == []

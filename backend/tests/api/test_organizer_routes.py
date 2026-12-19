@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.api import deps
 from app.main import app
 from app.repositories.memory import InMemoryRepository
+from tests.api.conftest import signup_and_login
 
 
 @pytest.fixture
@@ -37,12 +38,7 @@ def client():
 
 def headers(client, owner="organizer-1"):
     email = f"{owner}@example.test"
-    signup = client.post("/api/auth/signup", json={"full_name": owner, "email": email, "phone": owner.replace("organizer", "+1555000")})
-    if signup.status_code == 409:
-        client.post("/api/auth/login", json={"email": email})
-    response = client.post("/api/auth/verify", json={"email": email, "code": "123456"})
-    assert response.status_code == 200, response.text
-    return {"Authorization": f"Bearer {response.json()['token']}"}
+    return signup_and_login(client, owner, email, owner.replace("organizer", "+1555000"))
 
 
 def create(client, owner="organizer-1"):
@@ -65,10 +61,17 @@ def test_organizer_flow_and_allowlisted_outputs(client):
     event_id = event["id"]
     opened = c.post(f"/api/events/{event_id}/open", headers=auth)
     assert opened.status_code == 200, opened.text
-    invite = c.post(f"/api/events/{event_id}/invite", headers=auth, json={"name": "A", "email": "a@example.test"})
-    assert invite.status_code == 200
-    token = invite.json()["invite_token"]
-    assert token
+    for seat_index in range(1, 4):
+        invite = c.post(f"/api/events/{event_id}/seats/{seat_index}/invite", headers=auth,
+                        json={"name": f"Guest {seat_index}", "email": f"a{seat_index}@example.test"})
+        assert invite.status_code == 200, invite.text
+        participant_auth = signup_and_login(c, f"Guest {seat_index}", f"guest{seat_index}@example.test",
+                                            f"+1555000000{seat_index}")
+        claim = c.post("/api/invites/claim", headers=participant_auth, json={"token": invite.json()["invite_token"]})
+        assert claim.status_code == 200, claim.text
+        registered = c.post(f"/api/events/{event_id}/me/register", headers=participant_auth,
+                            json={"full_name": f"Guest {seat_index}"})
+        assert registered.status_code == 200, registered.text
     assert "invite_token" not in c.get(f"/api/events/{event_id}", headers=auth).text
     assert c.get(f"/api/events/{event_id}/participants", headers=auth).json()[0].keys() == {"id", "name", "email", "status", "registered"}
     assert c.post(f"/api/events/{event_id}/close", headers=auth).status_code == 200

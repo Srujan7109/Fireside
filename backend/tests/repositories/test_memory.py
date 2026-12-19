@@ -43,7 +43,9 @@ def test_commit_draw_stale_version_saves_nothing() -> None:
 
 def test_participant_lookup_by_email_and_token_hash() -> None:
     repository = InMemoryRepository()
-    participant = Participant("p1", "event-1", "Sam", "Sam@Example.com", invite_token_hash="hashed")
+    event = make_event()
+    repository.save_event(event)
+    participant = Participant("p1", "event-1", "Sam", "Sam@Example.com", invite_token_hash="hashed", seat_index=1)
     repository.save_participant(participant)
 
     assert repository.find_participant_by_email("event-1", "sam@example.com") is participant
@@ -54,14 +56,14 @@ def test_participant_lookup_by_email_and_token_hash() -> None:
 
 def test_participant_updates_and_incoming_assignment_lookup() -> None:
     repository = InMemoryRepository()
-    giver = Participant("giver", "event-1", "A", "a@example.com")
-    recipient = Participant("recipient", "event-1", "B", "b@example.com")
+    event = make_event()
+    repository.save_event(event)
+    giver = Participant("giver", "event-1", "A", "a@example.com", seat_index=1)
+    recipient = Participant("recipient", "event-1", "B", "b@example.com", seat_index=2)
     repository.save_participant(giver)
     repository.save_participant(recipient)
     giver.courier_name = "Parcel Co"
     repository.save_participant(giver)
-    event = make_event()
-    repository.save_event(event)
     repository.commit_draw(event, 1,
                            [Assignment("event-1", "giver", "recipient", 1)],
                            AuditEntry("audit", "event-1", "DRAW", datetime.now(timezone.utc)))

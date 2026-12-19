@@ -126,9 +126,8 @@ def test_wrong_organizer_and_assignment_before_reveal_are_forbidden():
     service = DrawService(repo)
     with pytest.raises(ForbiddenError):
         service.generate("e", "intruder", "key")
-    repo.participants["0"].invite_token_hash = __import__("hashlib").sha256(b"token").hexdigest()
     with pytest.raises(ForbiddenError):
-        service.get_my_assignment("token")
+        service.get_my_assignment("e", "0")
 
 
 def test_revealed_assignment_is_only_givers_own_row():
@@ -136,9 +135,7 @@ def test_revealed_assignment_is_only_givers_own_row():
     service = DrawService(repo, rng_seed=8)
     service.generate("e", "owner", "key")
     service.reveal("e", "owner")
-    import hashlib
-    repo.participants["0"].invite_token_hash = hashlib.sha256(b"token").hexdigest()
-    response = service.get_my_assignment("token")
+    response = service.get_my_assignment("e", "0")
     assert "recipient" in response
     assert response["recipient"]["full_name"] == repo.participants[
         next(a.recipient_id for a in repo.assignments if a.giver_id == "0")].name

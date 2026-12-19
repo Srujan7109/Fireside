@@ -3,6 +3,9 @@
 ## Current phase: S3 Event lifecycle and registration services
 
 - Migrating participant onboarding to authenticated accounts and numbered event seats. Domain fields, in-memory uniqueness, seat claiming, account-bound participant services, event seat-count changes, and logged-in participant API paths are underway; existing tests still need migration to the new contract.
+- Migrated repository and service tests to B2 event-seat and participant-id signatures; `pytest tests/repositories tests/services` passes.
+- Migrated API route tests to OTP bearer authentication, event seat claims, and event-scoped participant routes; full backend test suite passes.
+- Rechecked API tests against the printed OpenAPI paths; full backend `pytest` run passes (98 tests).
 
 ## Done
 
