@@ -15,7 +15,7 @@ class ReminderService:
 
     def send_due_reminders(self) -> int:
         sent = 0
-        app_url = Settings().app_base_url.rstrip("/") + "/join"
+        app_url = Settings().app_base_url.rstrip("/")
         now = self.clock()
         for event in self.repo.list_events_in_state(EventState.REGISTRATION_OPEN):
             hours = (event.registration_deadline - now).total_seconds() / 3600
@@ -28,7 +28,8 @@ class ReminderService:
                 if window in participant.reminders_sent:
                     continue
                 message = reminder(participant.name, event.name,
-                                   event.registration_deadline.isoformat(), window, app_url)
+                                   event.registration_deadline.isoformat(), window,
+                                   app_url + "/events/" + event.id)
                 if not self.sender:
                     continue
                 try:

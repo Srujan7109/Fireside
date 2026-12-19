@@ -1,14 +1,12 @@
 from datetime import datetime
-from hashlib import sha256
-
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.api.deps import (get_draw_service, get_invite_token, get_participant_service,
-                          get_recovery_service, get_repo, get_restriction_service)
+from app.api.deps import (get_current_user, get_draw_service, get_event_participant,
+    get_participant_service, get_recovery_service, get_repo, get_restriction_service)
 from app.domain.enums import EventState, GiftStatus, ParticipantStatus
 
-router = APIRouter(prefix="/api/me", tags=["participant"])
+router = APIRouter(prefix="/api", tags=["participant"])
 
 
 class RestrictionBody(BaseModel):
@@ -23,78 +21,70 @@ class GiftStatusBody(BaseModel):
     expected_delivery: datetime | None = None
 
 
-def _participant(token, repo):
-    participant = repo.find_participant_by_token_hash(sha256(token.encode()).hexdigest())
-    if participant is None:
-        raise HTTPException(403, "Invite token is invalid.")
-    if participant.invite_expires_at is None or participant.invite_expires_at <= datetime.now(participant.invite_expires_at.tzinfo):
-        raise HTTPException(403, "Invite token is expired.")
-    if participant.status == ParticipantStatus.WITHDRAWN:
-        raise HTTPException(403, "Withdrawn participants cannot access this resource.")
-    return participant
+class ClaimBody(BaseModel):
+    token: str
 
 
-@router.get("")
-def profile(token=Depends(get_invite_token), repo=Depends(get_repo)):
-    participant = _participant(token, repo)
-    event = repo.get_event(participant.event_id)
-    return {"participant_id": participant.id, "full_name": getattr(participant, "full_name", None) or participant.name,
+@router.post("/invites/claim", tags=["invites"])
+def claim(body: ClaimBody, user=Depends(get_current_user), service=Depends(get_participant_service)):
+    return service.claim_seat(body.token, user.user_id)
+
+
+@router.get("/events/{event_id}/me")
+def profile(event_id: str, participant=Depends(get_event_participant), repo=Depends(get_repo)):
+    event = repo.get_event(event_id)
+    return {"participant_id": participant.id, "full_name": participant.name,
             "event_name": event.name, "budget": event.budget,
             "registration_deadline": event.registration_deadline, "dispatch_deadline": event.dispatch_deadline,
             "exchange_date": event.exchange_date, "event_state": event.state.value,
             "status": participant.status.value}
 
 
-@router.post("/register")
-def register(body: dict, token=Depends(get_invite_token), service=Depends(get_participant_service)):
-    participant = service.register(token, body)
-    participant.address = getattr(participant, "Address", participant.address)
-    participant.wishlist = getattr(participant, "Wishlist", participant.wishlist)
-    return participant
+@router.post("/events/{event_id}/me/register")
+def register(event_id: str, body: dict, participant=Depends(get_event_participant), service=Depends(get_participant_service)):
+    return service.register(event_id, participant.id, body)
 
 
-@router.put("/registration")
-def update_registration(body: dict, token=Depends(get_invite_token), service=Depends(get_participant_service)):
-    participant = service.update_registration(token, body)
-    participant.address = getattr(participant, "Address", participant.address)
-    participant.wishlist = getattr(participant, "Wishlist", participant.wishlist)
-    return participant
+@router.put("/events/{event_id}/me/registration")
+def update_registration(event_id: str, body: dict, participant=Depends(get_event_participant), service=Depends(get_participant_service)):
+    return service.update_registration(event_id, participant.id, body)
 
 
-@router.post("/restrictions")
-def restriction(body: RestrictionBody, token=Depends(get_invite_token), service=Depends(get_restriction_service)):
-    service.add_participant_restriction(token, body.blocked_participant_id)
+@router.post("/events/{event_id}/me/restrictions")
+def restriction(event_id: str, body: RestrictionBody, participant=Depends(get_event_participant), service=Depends(get_restriction_service)):
+    service.add_participant_restriction(event_id, participant.id, body.blocked_participant_id)
     return {"status": "added"}
 
 
-@router.get("/candidates")
-def candidates(token=Depends(get_invite_token), repo=Depends(get_repo)):
-    participant = _participant(token, repo)
-    return [{"participant_id": p.id, "full_name": getattr(p, "full_name", None) or p.name}
-            for p in repo.list_participants(participant.event_id)
-            if p.id != participant.id and p.status == ParticipantStatus.REGISTERED]
+@router.get("/events/{event_id}/me/candidates")
+def candidates(event_id: str, participant=Depends(get_event_participant), repo=Depends(get_repo)):
+    rows = []
+    for p in repo.list_participants(event_id):
+        if p.id != participant.id and p.status == ParticipantStatus.REGISTERED:
+            user = repo.get_user(p.user_id) if p.user_id else None
+            rows.append({"seat_index": p.seat_index, "name": p.name,
+                         "avatar": user.avatar if user else None})
+    return rows
 
 
-@router.post("/withdraw")
-def withdraw(token=Depends(get_invite_token), repo=Depends(get_repo), participant_service=Depends(get_participant_service), recovery=Depends(get_recovery_service)):
-    participant = _participant(token, repo)
-    event = repo.get_event(participant.event_id)
+@router.post("/events/{event_id}/me/withdraw")
+def withdraw(event_id: str, participant=Depends(get_event_participant), repo=Depends(get_repo), participant_service=Depends(get_participant_service), recovery=Depends(get_recovery_service)):
+    event = repo.get_event(event_id)
     if event.state in {EventState.CREATED, EventState.REGISTRATION_OPEN, EventState.REGISTRATION_CLOSED, EventState.VALIDATION, EventState.READY_FOR_DRAW}:
-        participant_service.withdraw_before_draw(token)
+        participant_service.withdraw(event_id, participant.id)
     else:
-        recovery.withdraw_after_draw(token)
+        recovery.withdraw_after_draw(event_id, participant.id)
     return {"status": "withdrawn"}
 
 
-@router.get("/assignment")
-def assignment(token=Depends(get_invite_token), service=Depends(get_draw_service)):
-    return service.get_my_assignment(token)
+@router.get("/events/{event_id}/me/assignment")
+def assignment(event_id: str, participant=Depends(get_event_participant), service=Depends(get_draw_service)):
+    return service.get_my_assignment(event_id, participant.id)
 
 
-@router.put("/gift-status")
-def gift_status(body: GiftStatusBody, token=Depends(get_invite_token), repo=Depends(get_repo)):
-    participant = _participant(token, repo)
-    event = repo.get_event(participant.event_id)
+@router.put("/events/{event_id}/me/gift-status")
+def gift_status(event_id: str, body: GiftStatusBody, participant=Depends(get_event_participant), repo=Depends(get_repo)):
+    event = repo.get_event(event_id)
     if event.state not in {EventState.ASSIGNMENTS_REVEALED, EventState.COMPLETED}:
         raise HTTPException(403, "Gift status is available after reveal.")
     participant.gift_status = body.status
@@ -104,10 +94,9 @@ def gift_status(body: GiftStatusBody, token=Depends(get_invite_token), repo=Depe
     return {"status": participant.gift_status.value}
 
 
-@router.get("/incoming-status")
-def incoming_status(token=Depends(get_invite_token), repo=Depends(get_repo)):
-    participant = _participant(token, repo)
-    event = repo.get_event(participant.event_id)
+@router.get("/events/{event_id}/me/incoming-status")
+def incoming_status(event_id: str, participant=Depends(get_event_participant), repo=Depends(get_repo)):
+    event = repo.get_event(event_id)
     if event.state not in {EventState.ASSIGNMENTS_REVEALED, EventState.COMPLETED}:
         raise HTTPException(403, "Assignments have not been revealed.")
     assignment = repo.get_assignment_for_recipient(event.id, participant.id)
@@ -117,10 +106,9 @@ def incoming_status(token=Depends(get_invite_token), repo=Depends(get_repo)):
     return {"status": giver.gift_status.value}
 
 
-@router.post("/confirm-received")
-def confirm_received(token=Depends(get_invite_token), repo=Depends(get_repo)):
-    participant = _participant(token, repo)
-    event = repo.get_event(participant.event_id)
+@router.post("/events/{event_id}/me/confirm-received")
+def confirm_received(event_id: str, participant=Depends(get_event_participant), repo=Depends(get_repo)):
+    event = repo.get_event(event_id)
     if event.state not in {EventState.ASSIGNMENTS_REVEALED, EventState.COMPLETED}:
         raise HTTPException(403, "Assignments have not been revealed.")
     assignment = repo.get_assignment_for_recipient(event.id, participant.id)

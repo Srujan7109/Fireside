@@ -86,13 +86,31 @@ class InMemoryRepository(Repository):
     def list_events_by_organizer(self, organizer_id: str) -> list[Event]:
         return [event for event in self._events.values() if event.organizer_id == organizer_id]
 
+    def list_events_for_user(self, user_id: str) -> list[tuple[Event, str]]:
+        result = [(e, "organizer") for e in self._events.values() if e.organizer_id == user_id]
+        result.extend((e, "participant") for e in self._events.values()
+                      if self.find_participant_by_user(e.id, user_id) is not None and e.organizer_id != user_id)
+        return result
+
     def list_events_in_state(self, state: EventState) -> list[Event]:
         return [event for event in self._events.values() if event.state == state]
 
     def save_participant(self, participant: Participant) -> Participant:
         with self._lock:
+            if not 1 <= participant.seat_index <= self._events[participant.event_id].seat_count:
+                raise ValueError("Seat index is outside the event seats")
+            for current in self._participants.values():
+                if current.id != participant.id and current.event_id == participant.event_id:
+                    if current.seat_index == participant.seat_index:
+                        raise DuplicateError("Seat is already occupied")
+                    if participant.user_id and current.user_id == participant.user_id:
+                        raise DuplicateError("User already has a seat in this event")
             self._participants[participant.id] = participant
             return participant
+
+    def find_participant_by_user(self, event_id: str, user_id: str) -> Participant | None:
+        return next((p for p in self._participants.values()
+                     if p.event_id == event_id and p.user_id == user_id), None)
 
     def get_participant(self, participant_id: str) -> Participant | None:
         return self._participants.get(participant_id)

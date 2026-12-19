@@ -37,11 +37,13 @@ def get_organizer_id(user=Depends(get_current_user)) -> str:
     return user.user_id
 
 
-def get_invite_token(request: Request) -> str:
-    token = request.headers.get("X-Invite-Token")
-    if not token:
-        raise HTTPException(status_code=401, detail="Invite token required.")
-    return token
+def get_event_participant(event_id: str, user=Depends(get_current_user), repo=Depends(get_repo)):
+    participant = repo.find_participant_by_user(event_id, user.user_id)
+    if participant is None:
+        raise HTTPException(status_code=403, detail="You do not have a seat in this event.")
+    if participant.status.value == "WITHDRAWN":
+        raise HTTPException(status_code=403, detail="Withdrawn participants cannot access this resource.")
+    return participant
 
 
 def get_event_service():

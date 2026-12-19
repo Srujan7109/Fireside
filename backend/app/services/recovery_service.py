@@ -37,11 +37,10 @@ class RecoveryService:
         self.repo.add_audit(AuditEntry(new_id("audit"), event_id, action,
                                        self.clock(), actor, detail))
 
-    def withdraw_after_draw(self, token):
-        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-        participant = self.repo.find_participant_by_token_hash(token_hash)
-        if participant is None:
-            raise NotFoundError("Participant not found.")
+    def withdraw_after_draw(self, event_id, participant_id):
+        participant = self.repo.get_participant(participant_id)
+        if participant is None or participant.event_id != event_id:
+            raise ForbiddenError("You do not have a seat in this event.")
         event = self.repo.get_event(participant.event_id)
         if event is None:
             raise NotFoundError("Event not found.")

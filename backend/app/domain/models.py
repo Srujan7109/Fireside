@@ -17,6 +17,8 @@ class Event:
     version: int = 0
     organizer_id: str = ""
     draw_key: str | None = None
+    seat_count: int = 6
+    theme: str = "couch"
 
 
 @dataclass
@@ -38,6 +40,8 @@ class Participant:
     tracking_url: str | None = None
     expected_delivery: datetime | None = None
     reminders_sent: list[int] = field(default_factory=list)
+    user_id: str | None = None
+    seat_index: int = 1
 
 
 @dataclass

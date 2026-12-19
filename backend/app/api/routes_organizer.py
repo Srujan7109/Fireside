@@ -4,7 +4,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from app.api.deps import (get_draw_service, get_event_service, get_organizer_id,
-    get_recovery_service, get_repo, get_restriction_service, get_participant_service)
+    get_recovery_service, get_repo, get_restriction_service, get_participant_service, get_current_user)
 from app.api.schemas import (AuditResponse, DrawResponse, EventCreateRequest,
     EventResponse, InviteRequest, InviteResponse, ParticipantResponse,
     RecoveryResponse, RestrictionRequest, RestrictionResponse, StateResponse,
@@ -34,7 +34,9 @@ def _event(value):
     return {"id": d.get("event_id", d.get("id")), "name": d["name"],
         "organizer_id": d["organizer_id"], "state": str(getattr(d.get("state"), "value", d.get("state"))),
         "budget": d["budget"], "registration_deadline": d["registration_deadline"],
-        "dispatch_deadline": d["dispatch_deadline"], "exchange_date": d["exchange_date"]}
+        "dispatch_deadline": d["dispatch_deadline"], "exchange_date": d["exchange_date"],
+        "theme": d.get("theme", "couch"), "seat_count": d.get("seat_count", 6),
+        "seats_filled": 0, "next_deadline": d["registration_deadline"]}
 
 
 def _owned(event_id, organizer_id, repo):
@@ -48,17 +50,72 @@ def _owned(event_id, organizer_id, repo):
 
 @router.post("", response_model=EventResponse)
 def create_event(body: EventCreateRequest, organizer_id=Depends(get_organizer_id), service=Depends(get_event_service)):
-    return _event(service.create_event(organizer_id, body.name, body.budget, body.registration_deadline, body.dispatch_deadline, body.exchange_date))
+    return _event(service.create_event(organizer_id, body.name, body.budget, body.registration_deadline, body.dispatch_deadline, body.exchange_date, body.seat_count, body.theme))
 
 
 @router.get("", response_model=list[EventResponse])
-def mine(organizer_id=Depends(get_organizer_id), repo=Depends(get_repo)):
-    return [_event(e) for e in repo.list_events_by_organizer(organizer_id)]
+def mine(user=Depends(get_current_user), repo=Depends(get_repo)):
+    result = []
+    for event, role in repo.list_events_for_user(user.user_id):
+        row = _event(event)
+        row["role"] = role
+        row["seats_filled"] = len(repo.list_participants(event.id))
+        result.append(row)
+    return result
 
 
 @router.get("/{event_id}", response_model=EventResponse)
-def details(event_id: str, organizer_id=Depends(get_organizer_id), repo=Depends(get_repo)):
-    return _event(_owned(event_id, organizer_id, repo))
+def details(event_id: str, user=Depends(get_current_user), repo=Depends(get_repo)):
+    event = repo.get_event(event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found.")
+    role = "organizer" if event.organizer_id == user.user_id else (
+        "participant" if repo.find_participant_by_user(event_id, user.user_id) else None)
+    if role is None:
+        raise HTTPException(403, "You do not have access to this event.")
+    result = _event(event)
+    result["role"] = role
+    result["seats_filled"] = len(repo.list_participants(event_id))
+    return result
+
+
+@router.get("/{event_id}/seats")
+def seats(event_id: str, user=Depends(get_current_user), repo=Depends(get_repo)):
+    event = repo.get_event(event_id)
+    if event is None:
+        raise HTTPException(404, "Event not found.")
+    mine = repo.find_participant_by_user(event_id, user.user_id)
+    if event.organizer_id != user.user_id and mine is None:
+        raise HTTPException(403, "You do not have access to this event.")
+    by_index = {p.seat_index: p for p in repo.list_participants(event_id)}
+    result = []
+    for index in range(1, event.seat_count + 1):
+        p = by_index.get(index)
+        status = "EMPTY" if p is None else ("WITHDRAWN" if p.status.value == "WITHDRAWN" else
+                 "JOINED" if p.user_id else "INVITED")
+        account = repo.get_user(p.user_id) if p and p.user_id else None
+        result.append({"seat_index": index, "status": status, "name": p.name if p else None,
+                       "avatar": account.avatar if account else None,
+                       "is_me": bool(p and p.user_id == user.user_id)})
+    return result
+
+
+@router.post("/{event_id}/seats/{seat_index}/invite")
+def invite_seat(event_id: str, seat_index: int, body: InviteRequest,
+                organizer_id=Depends(get_organizer_id), service=Depends(get_participant_service)):
+    token = service.invite(event_id, organizer_id, seat_index, body.name, body.email)
+    return {"invite_token": token, "invite_url": f"/join?token={quote(token)}"}
+
+
+@router.post("/{event_id}/seats/{seat_index}/take")
+def take_seat(event_id: str, seat_index: int, organizer_id=Depends(get_organizer_id), service=Depends(get_participant_service)):
+    participant = service.join_as_organizer(event_id, organizer_id, seat_index)
+    return {"seat_index": participant.seat_index, "participant_id": participant.id}
+
+
+@router.put("/{event_id}/seat-count")
+def seat_count(event_id: str, body: dict, organizer_id=Depends(get_organizer_id), service=Depends(get_event_service)):
+    return {"seat_count": service.set_seat_count(event_id, organizer_id, int(body["seat_count"])).seat_count}
 
 
 @router.post("/{event_id}/open", response_model=StateResponse)
@@ -73,17 +130,6 @@ def close_event(event_id: str, organizer_id=Depends(get_organizer_id), service=D
     value = service.close_registration(event_id, organizer_id)
     state = _dict(value).get("state", value) if not isinstance(value, (str,)) else value
     return {"state": str(getattr(state, "value", state))}
-
-
-@router.post("/{event_id}/invite", response_model=InviteResponse)
-def invite(event_id: str, body: InviteRequest, organizer_id=Depends(get_organizer_id), service=Depends(get_participant_service)):
-    result = service.invite(event_id, organizer_id, body.name, str(body.email))
-    if isinstance(result, str):
-        token = result
-    else:
-        d = _dict(result)
-        token = d.get("invite_token", d.get("token"))
-    return {"invite_token": token, "invite_url": f"/register/{quote(token)}"}
 
 
 @router.get("/{event_id}/summary", response_model=SummaryResponse)

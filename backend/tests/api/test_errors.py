@@ -2,7 +2,7 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_invite_token, get_organizer_id
+from app.api.deps import get_current_user, get_organizer_id
 from app.api.errors import register_exception_handlers
 from app.core.errors import (
     AppError,
@@ -57,7 +57,7 @@ def test_unhandled_error_is_generic():
     assert "secret internals" not in response.text
 
 
-@pytest.mark.parametrize("dependency, header", [(get_organizer_id, "X-Organizer-Id"), (get_invite_token, "X-Invite-Token")])
+@pytest.mark.parametrize("dependency, header", [(get_organizer_id, "X-Organizer-Id"), (get_current_user, "Authorization")])
 def test_missing_auth_headers_return_401(dependency, header):
     app = FastAPI()
 

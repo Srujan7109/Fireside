@@ -33,17 +33,30 @@ class EventService:
         self._audit(event, target.value, actor)
         return event
 
-    def create_event(self, organizer_id, name, budget, registration_deadline, dispatch_deadline, exchange_date):
+    def create_event(self, organizer_id, name, budget, registration_deadline, dispatch_deadline, exchange_date, seat_count=6, theme="couch"):
         now = self.now()
         if budget <= 0:
             raise ValidationError("Budget must be greater than zero.")
+        if not 4 <= seat_count <= 12 or theme not in {"couch", "table", "fireplace"}:
+            raise ValidationError("Seat count or theme is invalid.")
         if not (registration_deadline < dispatch_deadline < exchange_date) or registration_deadline <= now:
             raise ValidationError("Deadlines must be future and ordered registration < dispatch < exchange.")
         event = Event(new_id("event"), name, budget, registration_deadline, dispatch_deadline,
-                      exchange_date, organizer_id=organizer_id)
+                      exchange_date, organizer_id=organizer_id, seat_count=seat_count, theme=theme)
         self.repo.save_event(event, expected_version=None)
         self._audit(event, "EVENT_CREATED", organizer_id)
         return event
+
+    def set_seat_count(self, event_id, organizer_id, n):
+        event = self._event(event_id, organizer_id)
+        if event.state not in {EventState.CREATED, EventState.REGISTRATION_OPEN}:
+            raise ForbiddenError("Seat count cannot change after registration opens.")
+        occupied = len(self.repo.list_participants(event_id))
+        if (not 4 <= n <= 12 or n < occupied or
+                any(p.seat_index > n for p in self.repo.list_participants(event_id))):
+            raise ValidationError("Seat count must be 4-12 and at least the occupied seat count.")
+        event.seat_count = n
+        return self.repo.save_event(event, expected_version=event.version)
 
     def open_registration(self, event_id, organizer_id):
         event = self._event(event_id, organizer_id)

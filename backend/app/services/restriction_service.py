@@ -1,5 +1,4 @@
 from app.core.errors import ForbiddenError, NotFoundError, ValidationError
-from app.core.security import hash_token
 from app.domain.enums import EventState, RestrictionSource
 from app.domain.models import Restriction
 
@@ -31,10 +30,12 @@ class RestrictionService:
             raise ForbiddenError("Organizer does not own this event.")
         self._add(event_id, a, b, mutual, RestrictionSource.ORGANIZER)
 
-    def add_participant_restriction(self, token, blocked_participant_id):
-        participant = self.repo.find_participant_by_token_hash(hash_token(token))
-        if participant is None:
-            raise ForbiddenError("Invite token is invalid.")
-        self._open_event(participant.event_id)
-        self._add(participant.event_id, participant.id, blocked_participant_id, False,
+    def add_participant_restriction(self, event_id, participant_id, blocked_participant_id):
+        participant = self.repo.get_participant(participant_id)
+        if participant is None or participant.event_id != event_id:
+            raise ForbiddenError("You do not have a seat in this event.")
+        if participant.status.value == "WITHDRAWN":
+            raise ForbiddenError("Withdrawn participants cannot access this resource.")
+        self._open_event(event_id)
+        self._add(event_id, participant.id, blocked_participant_id, False,
                   RestrictionSource.PARTICIPANT)

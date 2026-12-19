@@ -88,11 +88,10 @@ class DrawService:
                 _send(self.sender, assignments_ready(participant.name, event.name, app_url), participant.email)
         return event
 
-    def get_my_assignment(self, token):
-        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-        participant = self.repo.find_participant_by_token_hash(token_hash)
-        if participant is None:
-            raise NotFoundError("Participant not found.")
+    def get_my_assignment(self, event_id, participant_id):
+        participant = self.repo.get_participant(participant_id)
+        if participant is None or participant.event_id != event_id:
+            raise ForbiddenError("You do not have a seat in this event.")
         if participant.status == ParticipantStatus.WITHDRAWN:
             raise ForbiddenError("Withdrawn participants cannot view assignments.")
         event = self.repo.get_event(participant.event_id)

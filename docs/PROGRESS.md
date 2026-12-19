@@ -2,6 +2,8 @@
 
 ## Current phase: S3 Event lifecycle and registration services
 
+- Migrating participant onboarding to authenticated accounts and numbered event seats. Domain fields, in-memory uniqueness, seat claiming, account-bound participant services, event seat-count changes, and logged-in participant API paths are underway; existing tests still need migration to the new contract.
+
 ## Done
 
 - Backend skeleton runs with FastAPI health endpoint, environment settings, and a passing API test.

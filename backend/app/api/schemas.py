@@ -8,6 +8,8 @@ class EventCreateRequest(BaseModel):
     registration_deadline: datetime
     dispatch_deadline: datetime
     exchange_date: datetime
+    seat_count: int = Field(default=6, ge=4, le=12)
+    theme: str = "couch"
 
 
 class EventResponse(BaseModel):
@@ -19,11 +21,20 @@ class EventResponse(BaseModel):
     registration_deadline: datetime
     dispatch_deadline: datetime
     exchange_date: datetime
+    theme: str = "couch"
+    role: str = "organizer"
+    seat_count: int = 6
+    seats_filled: int = 0
+    next_deadline: datetime | None = None
 
 
 class InviteRequest(BaseModel):
     name: str
-    email: str
+    email: str | None = None
+
+
+class ClaimRequest(BaseModel):
+    token: str
 
 
 class InviteResponse(BaseModel):
