@@ -17,6 +17,7 @@
 - Organizer event routes now expose explicit response schemas, organizer authorization, invite tokens only at creation, and allowlisted participant/audit views.
 - Participant routes now support token-authenticated profile, registration, self-restrictions, candidate lookup, withdrawal, assignment access, and gift delivery status/confirmation.
 - Participant records and in-memory storage now retain courier details and support recipient assignment lookup for privacy-safe incoming status.
+- User accounts now support unique normalized email and phone, passwordless email OTP signup/login, hashed single-use challenges and sessions, profile/avatar updates, and bearer-token organizer authorization.
 - Event transitions save detached event copies, preventing version conflicts across consecutive state changes and preserving optimistic version checks.
 - Notification layer now provides privacy-conscious plain-text templates, a console sender with an in-memory outbox, and configurable local app URL.
 - Participant, draw, and recovery actions now send best-effort email notifications; reminder windows are tracked per invitee and an X-Job-Secret protected tick endpoint closes due events and sends reminders.
@@ -30,6 +31,7 @@
 - Added a React Router foundation with landing, organizer, event, invitation, and participant routes; API client and typed endpoint wrappers; and shared layout/status/loading/error components.
 - Organizer screens now support stub ID login, event listing and creation, lifecycle actions, invitations, participant and restriction management, recovery review, and audit history. Production frontend build passes.
 - Participant `/me` now shows event and registration status, editable registration details, self restrictions, withdrawal confirmation, a click-to-reveal assignment, gift tracking, and privacy-safe incoming gift confirmation. Production frontend build passes.
+- Frontend now uses a shared tokenized visual system with responsive form, button, card, badge, alert, table, stats, invite-copy, and page-header primitives; all existing routes retain their behavior. Date, audit, and budget displays use consistent formatting. Production frontend build passes.
 
 ## Notes
 

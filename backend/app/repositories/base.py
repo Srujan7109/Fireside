@@ -1,10 +1,40 @@
 from abc import ABC, abstractmethod
 
 from app.domain.enums import EventState
-from app.domain.models import Assignment, AuditEntry, Event, Participant, RecoveryProposal, Restriction
+from app.domain.models import Assignment, AuditEntry, Event, Participant, RecoveryProposal, Restriction, User, OtpChallenge, Session
 
 
 class Repository(ABC):
+    @abstractmethod
+    def save_user(self, user: User) -> User: ...
+
+    @abstractmethod
+    def get_user(self, user_id: str) -> User | None: ...
+
+    @abstractmethod
+    def find_user_by_email(self, email: str) -> User | None: ...
+
+    @abstractmethod
+    def find_user_by_phone(self, phone: str) -> User | None: ...
+
+    @abstractmethod
+    def save_otp(self, otp: OtpChallenge) -> OtpChallenge: ...
+
+    @abstractmethod
+    def get_otp(self, email: str) -> OtpChallenge | None: ...
+
+    @abstractmethod
+    def delete_otp(self, email: str) -> None: ...
+
+    @abstractmethod
+    def save_session(self, session: Session) -> Session: ...
+
+    @abstractmethod
+    def get_session_by_hash(self, token_hash: str) -> Session | None: ...
+
+    @abstractmethod
+    def delete_session(self, token_hash: str) -> None: ...
+
     @abstractmethod
     def save_event(self, event: Event, expected_version: int | None = None) -> Event: ...
 

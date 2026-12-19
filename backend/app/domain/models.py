@@ -93,3 +93,29 @@ class AuditEntry:
     timestamp: datetime
     actor: str | None = None
     detail: str = ""
+
+
+@dataclass
+class User:
+    user_id: str
+    full_name: str
+    email: str
+    phone: str
+    avatar: dict
+    created_at: datetime
+
+
+@dataclass
+class OtpChallenge:
+    email: str
+    code_hash: str
+    expires_at: datetime
+    attempts: int
+    purpose: str
+
+
+@dataclass
+class Session:
+    token_hash: str
+    user_id: str
+    expires_at: datetime

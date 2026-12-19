@@ -1,5 +1,5 @@
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_invite_token, get_organizer_id
@@ -62,8 +62,8 @@ def test_missing_auth_headers_return_401(dependency, header):
     app = FastAPI()
 
     @app.get("/protected")
-    def protected(request: Request):
-        return {"value": dependency(request)}
+    def protected(value=Depends(dependency)):
+        return {"value": value}
 
     response = TestClient(app).get("/protected")
     assert response.status_code == 401

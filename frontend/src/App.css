@@ -1,1 +1,19 @@
-#root{min-height:100vh}.site-header{height:78px;display:flex;align-items:center;justify-content:space-between;max-width:1120px;padding:0 24px;margin:auto;border-bottom:1px solid #e5e5dc}.brand{text-decoration:none;font-weight:700;letter-spacing:-.04em}.brand-mark{display:inline-grid;place-items:center;background:#284b3b;color:#fff;width:30px;height:30px;border-radius:50%;margin-right:10px}.header-link{text-decoration:none;font-size:.9rem;color:#58665d}.content{max-width:1120px;padding:80px 24px 100px;margin:auto}.eyebrow{text-transform:uppercase;letter-spacing:.14em;font-size:.74rem;color:#798875;font-weight:700}.content h1{font:600 clamp(2.7rem,7vw,5rem)/1.05 'Playfair Display',serif;letter-spacing:-.04em;margin:18px 0}.lead{font-size:1.12rem;color:#647168;max-width:520px;line-height:1.7;margin:20px 0 30px}.button{background:#284b3b;color:white;text-decoration:none;border:0;border-radius:8px;padding:13px 19px;display:inline-flex;gap:20px;align-items:center;font-weight:600;cursor:pointer}.card{display:flex;flex-direction:column;gap:12px;padding:24px;background:white;border:1px solid #e8e8df;border-radius:12px;max-width:450px;box-shadow:0 10px 30px #1b32210a}.card input{border:1px solid #d9ddd5;border-radius:7px;padding:12px}.muted{font-size:.85rem;color:#879087}.status-badge{display:inline-flex;padding:6px 11px;border-radius:999px;background:#e7eee7;color:#365540;font-size:.8rem;text-transform:capitalize}.site-footer{border-top:1px solid #e5e5dc;color:#859087;font-size:.82rem;padding:22px;text-align:center}@media(max-width:600px){.content{padding:54px 22px 70px}.site-header{height:66px}.lead{font-size:1rem}}
+.content > section { margin-top: var(--space-8); }
+.content .card form { width: 100%; }
+.content .card > form > button { align-self: flex-start; }
+.content section > button + button { margin-left: var(--space-2); }
+.content section > p { color: var(--color-muted); }
+.content section > table { display: block; overflow-x: auto; }
+.content section > ul li { padding: 4px 0; }
+.content form > button { align-self: flex-start; }
+.content section.card { max-width: none; }
+.organizer-events { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.organizer-event-card { background: white; border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-4); box-shadow: var(--shadow-card); }
+.organizer-event-card a { font-weight: 700; text-decoration: none; }
+.status-badge { margin-left: var(--space-2); }
+.content > .hero { margin-top: var(--space-12); }
+.restriction-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto; align-items: end; gap: var(--space-3); }
+.inline-checkbox { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; white-space: nowrap; }
+.inline-checkbox input { width: 18px; height: 18px; }
+@media(max-width: 640px) { .organizer-events { grid-template-columns: 1fr; } .content .card { padding: var(--space-4); } .content section > table { font-size: 14px; } }
+@media(max-width: 640px) { .restriction-form { grid-template-columns: 1fr; } .inline-checkbox { min-height: 32px; } }

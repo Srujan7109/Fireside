@@ -1,6 +1,10 @@
 from app.notifications.base import EmailMessage
 
 
+def otp_email(name: str, code: str) -> EmailMessage:
+    return EmailMessage("", "Your Secret Santa sign-in code", f"Hi {name},\n\nYour verification code is {code}. It expires in 10 minutes.")
+
+
 def invite(name: str, event_name: str, budget: float, currency: str, deadline: str, invite_url: str) -> EmailMessage:
     return EmailMessage("", f"You're invited to {event_name}",
         f"Hi {name},\n\nYou're invited to {event_name}. Budget: {currency} {budget}. Register by {deadline}: {invite_url}")

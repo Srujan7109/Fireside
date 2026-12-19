@@ -11,6 +11,9 @@ from app.repositories.memory import InMemoryRepository
 
 @pytest.fixture
 def client():
+    import os
+    os.environ["APP_ENV"] = "local"
+    os.environ["DEV_FIXED_OTP"] = "123456"
     memory = InMemoryRepository()
 
     class SnapshotRepository:
@@ -32,13 +35,20 @@ def client():
     app.dependency_overrides.clear()
 
 
-def headers(owner="organizer-1"):
-    return {"X-Organizer-Id": owner}
+def headers(client, owner="organizer-1"):
+    email = f"{owner}@example.test"
+    signup = client.post("/api/auth/signup", json={"full_name": owner, "email": email, "phone": owner.replace("organizer", "+1555000")})
+    if signup.status_code == 409:
+        client.post("/api/auth/login", json={"email": email})
+    response = client.post("/api/auth/verify", json={"email": email, "code": "123456"})
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['token']}"}
 
 
 def create(client, owner="organizer-1"):
+    auth = headers(client, owner)
     now = datetime.now(timezone.utc)
-    response = client.post("/api/events", headers=headers(owner), json={
+    response = client.post("/api/events", headers=auth, json={
         "name": "Holiday exchange", "budget": 25,
         "registration_deadline": (now + timedelta(days=1)).isoformat(),
         "dispatch_deadline": (now + timedelta(days=2)).isoformat(),
@@ -50,34 +60,38 @@ def create(client, owner="organizer-1"):
 
 def test_organizer_flow_and_allowlisted_outputs(client):
     c, repo = client
+    auth = headers(c)
     event = create(c)
     event_id = event["id"]
-    opened = c.post(f"/api/events/{event_id}/open", headers=headers())
+    opened = c.post(f"/api/events/{event_id}/open", headers=auth)
     assert opened.status_code == 200, opened.text
-    invite = c.post(f"/api/events/{event_id}/invite", headers=headers(), json={"name": "A", "email": "a@example.test"})
+    invite = c.post(f"/api/events/{event_id}/invite", headers=auth, json={"name": "A", "email": "a@example.test"})
     assert invite.status_code == 200
     token = invite.json()["invite_token"]
     assert token
-    assert "invite_token" not in c.get(f"/api/events/{event_id}", headers=headers()).text
-    assert c.get(f"/api/events/{event_id}/participants", headers=headers()).json()[0].keys() == {"id", "name", "email", "status", "registered"}
-    assert c.post(f"/api/events/{event_id}/close", headers=headers()).status_code == 200
-    assert c.post(f"/api/events/{event_id}/validate", headers=headers()).status_code == 200
-    draw = c.post(f"/api/events/{event_id}/draw", headers={**headers(), "Idempotency-Key": "draw-1"})
+    assert "invite_token" not in c.get(f"/api/events/{event_id}", headers=auth).text
+    assert c.get(f"/api/events/{event_id}/participants", headers=auth).json()[0].keys() == {"id", "name", "email", "status", "registered"}
+    assert c.post(f"/api/events/{event_id}/close", headers=auth).status_code == 200
+    assert c.post(f"/api/events/{event_id}/validate", headers=auth).status_code == 200
+    draw = c.post(f"/api/events/{event_id}/draw", headers={**auth, "Idempotency-Key": "draw-1"})
     assert draw.status_code in (200, 422)
     assert "recipient" not in draw.text.lower()
     assert "_notify_givers" not in draw.text
     for path in ("", "/summary", "/participants", "/restrictions", "/audit", "/recovery"):
-        assert "_notify_givers" not in c.get(f"/api/events/{event_id}{path}", headers=headers()).text
+        assert "_notify_givers" not in c.get(f"/api/events/{event_id}{path}", headers=auth).text
 
 
 def test_other_organizer_is_forbidden(client):
     c, _ = client
+    auth = headers(c)
     event = create(c)
-    assert c.get(f"/api/events/{event['id']}", headers=headers("organizer-2")).status_code == 403
+    other_auth = headers(c, "organizer-2")
+    assert c.get(f"/api/events/{event['id']}", headers=other_auth).status_code == 403
 
 
 def test_draw_requires_idempotency_key(client):
     c, _ = client
+    auth = headers(c)
     event = create(c)
-    response = c.post(f"/api/events/{event['id']}/draw", headers=headers())
+    response = c.post(f"/api/events/{event['id']}/draw", headers=auth)
     assert response.status_code == 400

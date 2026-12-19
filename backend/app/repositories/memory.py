@@ -2,7 +2,7 @@ from threading import Lock
 
 from app.core.errors import ConflictError, DuplicateError
 from app.domain.enums import EventState, ProposalStatus
-from app.domain.models import Assignment, AuditEntry, Event, Participant, RecoveryProposal, Restriction
+from app.domain.models import Assignment, AuditEntry, Event, Participant, RecoveryProposal, Restriction, User, OtpChallenge, Session
 from app.repositories.base import Repository
 
 
@@ -14,7 +14,62 @@ class InMemoryRepository(Repository):
         self._assignments: dict[tuple[str, str, int], Assignment] = {}
         self._proposals: dict[str, RecoveryProposal] = {}
         self._audit: dict[str, list[AuditEntry]] = {}
+        self._users: dict[str, User] = {}
+        self._otps: dict[str, OtpChallenge] = {}
+        self._sessions: dict[str, Session] = {}
         self._lock = Lock()
+
+    @staticmethod
+    def _email(email: str) -> str:
+        return email.strip().lower()
+
+    @staticmethod
+    def _phone(phone: str) -> str:
+        value = phone.strip()
+        return ("+" if value.startswith("+") else "") + "".join(c for c in value if c.isdigit())
+
+    def save_user(self, user: User) -> User:
+        with self._lock:
+            email, phone = self._email(user.email), self._phone(user.phone)
+            if any(u.user_id != user.user_id and self._email(u.email) == email for u in self._users.values()):
+                raise DuplicateError("Email already exists")
+            if any(u.user_id != user.user_id and self._phone(u.phone) == phone for u in self._users.values()):
+                raise DuplicateError("Phone already exists")
+            user.email, user.phone = email, phone
+            self._users[user.user_id] = user
+            return user
+
+    def get_user(self, user_id: str) -> User | None:
+        return self._users.get(user_id)
+
+    def find_user_by_email(self, email: str) -> User | None:
+        normalized = self._email(email)
+        return next((u for u in self._users.values() if u.email == normalized), None)
+
+    def find_user_by_phone(self, phone: str) -> User | None:
+        normalized = self._phone(phone)
+        return next((u for u in self._users.values() if self._phone(u.phone) == normalized), None)
+
+    def save_otp(self, otp: OtpChallenge) -> OtpChallenge:
+        otp.email = self._email(otp.email)
+        self._otps[otp.email] = otp
+        return otp
+
+    def get_otp(self, email: str) -> OtpChallenge | None:
+        return self._otps.get(self._email(email))
+
+    def delete_otp(self, email: str) -> None:
+        self._otps.pop(self._email(email), None)
+
+    def save_session(self, session: Session) -> Session:
+        self._sessions[session.token_hash] = session
+        return session
+
+    def get_session_by_hash(self, token_hash: str) -> Session | None:
+        return self._sessions.get(token_hash)
+
+    def delete_session(self, token_hash: str) -> None:
+        self._sessions.pop(token_hash, None)
 
     def save_event(self, event: Event, expected_version: int | None = None) -> Event:
         with self._lock:

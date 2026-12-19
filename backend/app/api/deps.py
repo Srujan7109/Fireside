@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
 
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 
-from app.core.config import AUTH_MODE, STUB_ORGANIZER_HEADER
 from app.repositories.factory import get_repository
+from app.services.auth_service import AuthService
 from app.services.draw_service import DrawService
 from app.services.event_service import EventService
 from app.services.participant_service import ParticipantService
@@ -20,15 +20,21 @@ def get_clock():
     return lambda: datetime.now(timezone.utc)
 
 
-def get_organizer_id(request: Request) -> str:
-    if AUTH_MODE == "cognito":
-        raise NotImplementedError("Cognito authentication is not implemented.")
-    if AUTH_MODE != "stub":
-        raise RuntimeError(f"Unsupported AUTH_MODE: {AUTH_MODE}")
-    organizer_id = request.headers.get(STUB_ORGANIZER_HEADER)
-    if not organizer_id:
-        raise HTTPException(status_code=401, detail="Organizer authentication required.")
-    return organizer_id
+def get_auth_service():
+    return AuthService(get_repo(), get_email_sender(), get_clock())
+
+
+def get_current_user(request: Request, service=Depends(get_auth_service)):
+    authorization = request.headers.get("Authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    user = service.get_user_from_token(token) if scheme.lower() == "bearer" and token else None
+    if user is None:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    return user
+
+
+def get_organizer_id(user=Depends(get_current_user)) -> str:
+    return user.user_id
 
 
 def get_invite_token(request: Request) -> str:
